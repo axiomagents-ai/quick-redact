@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; base-uri 'none'; form-action 'none'">
+<title>Quick Redact</title>
+<style>
+:root {
+  color-scheme: dark;
+  --background: #121514;
+  --surface: #1b201d;
+  --border: #353f37;
+  --primary: #f5f3e9;
+  --muted: #b5beb4;
+  --lime: #dcfa9a;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; background: var(--background); color: var(--primary); }
+button, .button { font: inherit; cursor: pointer; }
+button:focus-visible, a:focus-visible, canvas:focus-visible { outline: 2px solid var(--lime); outline-offset: 3px; }
+[hidden] { display: none !important; }
+.shell { width: min(100%, 470px); min-height: 100svh; margin: auto; display: flex; flex-direction: column; }
+header { padding: 20px 20px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 10px; }
+.logo { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; background: var(--lime); color: var(--background); }
+.logo::before { content: ''; width: 15px; height: 10px; border: 2px solid; border-radius: 2px; background: linear-gradient(140deg, transparent 44%, currentColor 46%, currentColor 58%, transparent 60%); }
+.brand { font-weight: 750; letter-spacing: -.035em; font-size: 17px; }
+.local { margin-left: auto; display: flex; gap: 6px; align-items: center; color: var(--lime); font-size: 12px; font-weight: 650; }
+.local::before { content: ''; width: 6px; height: 6px; background: currentColor; border-radius: 50%; }
+main { padding: 19px 20px 12px; flex: 1; }
+.steps { display: flex; gap: 22px; margin: 0 0 16px; padding: 0; list-style: none; color: var(--muted); font-size: 12px; }
+.steps li { display: flex; align-items: center; gap: 6px; }
+.steps span { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--border); font-size: 10px; }
+.steps [aria-current] { color: var(--lime); font-weight: 750; }
+.steps [aria-current] span { color: var(--background); background: var(--lime); border-color: var(--lime); }
+h1 { margin: 0 0 6px; font-size: clamp(28px, 8vw, 37px); line-height: 1.05; letter-spacing: -.065em; }
+p { margin: 0; }
+.lede { color: var(--muted); font-size: 14px; line-height: 1.45; }
+.stage { margin-top: 14px; border: 1px solid var(--border); border-radius: 15px; overflow: hidden; background: var(--surface); }
+.stage-head, .stage-foot { min-height: 36px; display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 7px 12px; font-size: 11px; color: var(--muted); }
+.stage-head strong { color: var(--primary); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stage-head span { white-space: nowrap; }
+.stage-foot { border-top: 1px solid var(--border); }
+.stage-foot strong { color: var(--lime); }
+.mat { display: grid; place-items: center; padding: 10px; background: repeating-conic-gradient(#232923 0% 25%, #272e27 0% 50%) 0 0 / 18px 18px; }
+canvas, #previewImage { display: block; max-width: 100%; max-height: 38svh; width: auto; height: auto; }
+canvas { touch-action: none; cursor: crosshair; }
+.tools { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 7px; margin-top: 10px; }
+.small { min-height: 44px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--primary); padding: 4px; font-size: 12px; font-weight: 650; }
+.small:disabled, .button:disabled { opacity: .48; cursor: default; }
+.change { margin-top: 8px; display: flex; gap: 15px; align-items: center; }
+.link { min-height: 36px; border: 0; padding: 0; background: none; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; font-size: 12px; }
+.actions { padding: 10px 20px max(16px, env(safe-area-inset-bottom)); border-top: 1px solid var(--border); }
+.button { display: flex; justify-content: center; align-items: center; gap: 8px; min-height: 48px; width: 100%; border-radius: 10px; border: 0; background: var(--lime); color: var(--background); text-decoration: none; font-size: 15px; font-weight: 770; }
+.actions p { text-align: center; color: var(--muted); margin-top: 8px; font-size: 11px; line-height: 1.4; }
+.review { border: 1px solid var(--border); background: var(--surface); margin-top: 11px; padding: 11px; border-radius: 10px; display: flex; align-items: flex-start; gap: 9px; }
+.review .mark { color: var(--lime); }
+.review strong { font-size: 13px; }
+.review p { color: var(--muted); font-size: 12px; line-height: 1.4; margin-top: 3px; }
+#error { margin-top: 8px; color: #ffd1be; font-size: 13px; }
+.keyboard-tip { font-size: 12px; color: var(--muted); margin-top: 7px; }
+@media (min-width: 550px) { .shell { border-inline: 1px solid var(--border); } }
+</style>
+</head>
+<body>
+<div class="shell">
+  <header><span class="logo" aria-hidden="true"></span><span class="brand">Quick Redact</span><span class="local">On device</span></header>
+  <main>
+    <ol class="steps" aria-label="Progress">
+      <li id="editStep" aria-current="step"><span aria-hidden="true">1</span> Cover</li>
+      <li id="previewStep"><span aria-hidden="true">2</span> Preview &amp; save</li>
+    </ol>
+    <h1 id="heading" tabindex="-1">Cover private details</h1>
+    <p class="lede" id="intro">Drag over anything you want to hide. Leave a little room around the edges.</p>
+    <section class="stage" aria-labelledby="fileLabel">
+      <div class="stage-head"><strong id="fileLabel">Fictional booking</strong><span id="fileType">Sample image</span></div>
+      <div class="mat">
+        <canvas id="editor" tabindex="0" aria-label="Image to redact. Press Enter to add a block. Use arrow keys to move it, or Shift and arrow keys to resize it." aria-describedby="intro"></canvas>
+        <img id="previewImage" alt="The flattened PNG that will be saved" hidden>
+      </div>
+      <div class="stage-foot"><strong id="blockCount" role="status">0 blocks</strong><span id="imageSize"></span></div>
+    </section>
+    <div id="editing">
+      <div class="tools">
+        <button class="small" id="add"><span aria-hidden="true">+</span> Add block</button>
+        <button class="small" id="undo" disabled>Undo last</button>
+        <button class="small" id="clear" disabled>Clear blocks</button>
+      </div>
+      <p id="keyboardTip" class="keyboard-tip" hidden>Arrow keys move the last block. Shift + arrows resize it.</p>
+      <div class="change">
+        <button class="link" id="choose">Choose a photo</button>
+        <button class="link" id="sample" hidden>Use fictional sample</button>
+        <input id="file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+      </div>
+    </div>
+    <section class="review" id="review" hidden aria-label="Export details">
+      <span class="mark" aria-hidden="true">✓</span>
+      <div><strong>Flattened PNG</strong><p>Covered pixels are replaced. Photo metadata is removed. Check the whole image before saving.</p></div>
+    </section>
+    <div class="change" id="backRow" hidden><button class="link" id="back">← Back to editing</button></div>
+    <p id="error" role="alert" hidden></p>
+  </main>
+  <footer class="actions">
+    <button class="button" id="makePreview" disabled>Preview export <span aria-hidden="true">→</span></button>
+    <a class="button" id="save" download="quick-redact.png" hidden>Save PNG <span aria-hidden="true">↓</span></a>
+    <p>Your original stays untouched.</p>
+  </footer>
+</div>
+<script>
+"use strict";
+const element = id => document.getElementById(id);
+const editor = element("editor");
+const context = editor.getContext("2d");
+const storageKey = "quick-redact.sample.blocks.v1";
+const ink = "#111613";
+const maxPixels = 16000000;
+const sampleImage = document.createElement("canvas");
+sampleImage.width = 680;
+sampleImage.height = 580;
+
+function drawSample() {
+  const pen = sampleImage.getContext("2d");
+  function box(x, y, w, h, color) {
+    pen.fillStyle = color;
+    pen.fillRect(x, y, w, h);
+  }
+  function label(value, x, y, size, color, weight = 500) {
+    pen.fillStyle = color;
+    pen.font = weight + " " + size + "px system-ui, sans-serif";
+    pen.fillText(value, x, y);
+  }
+  box(0, 0, 680, 580, "#f6f3e9");
+  box(0, 0, 680, 78, "#263a32");
+  box(32, 26, 23, 24, "#d3ee9a");
+  label("FIELDNOTE STAYS", 70, 47, 22, "#fcfaf1", 750);
+  label("DEMO RECORD", 502, 46, 17, "#d3ee9a", 700);
+  label("Booking confirmation", 35, 136, 35, "#22342b", 750);
+  label("Cedar Room  ·  12–14 June", 37, 173, 23, "#455b4c");
+  box(34, 205, 612, 324, "#e8ebdf");
+  for (const y of [310, 406]) box(57, y, 566, 2, "#cbd3c6");
+  label("GUEST NAME", 58, 240, 16, "#455b4c", 750);
+  label("Robin Example", 58, 280, 27, "#21382b", 750);
+  label("EMAIL ADDRESS", 58, 341, 16, "#455b4c", 750);
+  label("robin@example.invalid", 58, 381, 27, "#21382b", 750);
+  label("BOOKING REFERENCE", 58, 437, 16, "#455b4c", 750);
+  label("FN-DEMO-842", 58, 478, 27, "#21382b", 750);
+  label("Fictional booking for practice", 35, 560, 17, "#455b4c");
+}
+drawSample();
+
+let source = sampleImage;
+let sampleActive = true;
+let blocks = [];
+let drag = null;
+let previewUrl = "";
+let revision = 0;
+let importRequest = 0;
+let processing = false;
+
+function storedBlocks() {
+  try {
+    const result = JSON.parse(localStorage.getItem(storageKey));
+    if (!Array.isArray(result)) return [];
+    return result.filter(block => block && [block.x, block.y, block.w, block.h].every(Number.isInteger)
+      && block.x >= 0 && block.y >= 0 && block.w > 0 && block.h > 0
+      && block.x + block.w <= sampleImage.width && block.y + block.h <= sampleImage.height);
+  } catch {
+    return [];
+  }
+}
+
+function render(target, extra) {
+  target.clearRect(0, 0, source.width, source.height);
+  target.drawImage(source, 0, 0);
+  target.fillStyle = ink;
+  for (const block of blocks) target.fillRect(block.x, block.y, block.w, block.h);
+  if (extra) target.fillRect(extra.x, extra.y, extra.w, extra.h);
+}
+
+function update() {
+  render(context, drag && rectangle(drag.start, drag.end));
+  element("blockCount").textContent = blocks.length + (blocks.length === 1 ? " block" : " blocks");
+  element("imageSize").textContent = source.width + " × " + source.height + " px";
+  element("undo").disabled = element("clear").disabled = blocks.length === 0;
+  element("makePreview").disabled = blocks.length === 0 || processing || Boolean(drag);
+}
+function changed() {
+  revision++;
+  if (sampleActive) {
+    try { localStorage.setItem(storageKey, JSON.stringify(blocks)); } catch { /* Storage is optional. */ }
+  }
+  update();
+}
+
+function error(message = "") {
+  element("error").textContent = message;
+  element("error").hidden = !message;
+}
+
+function load(image, name, isSample) {
+  revision++;
+  drag = null;
+  source = image;
+  sampleActive = isSample;
+  blocks = isSample ? storedBlocks() : [];
+  editor.width = source.width;
+  editor.height = source.height;
+  element("fileLabel").textContent = name;
+  element("fileType").textContent = isSample ? "Sample image" : "Local image";
+  element("sample").hidden = isSample;
+  element("keyboardTip").hidden = true;
+  error();
+  update();
+}
+load(sampleImage, "Fictional booking", true);
+
+function point(event) {
+  const rect = editor.getBoundingClientRect();
+  return {
+    x: Math.max(0, Math.min(source.width, (event.clientX - rect.left) * source.width / rect.width)),
+    y: Math.max(0, Math.min(source.height, (event.clientY - rect.top) * source.height / rect.height))
+  };
+}
+function rectangle(start, end) {
+  const x = Math.floor(Math.min(start.x, end.x));
+  const y = Math.floor(Math.min(start.y, end.y));
+  return { x, y, w: Math.ceil(Math.max(start.x, end.x)) - x, h: Math.ceil(Math.max(start.y, end.y)) - y };
+}
+editor.addEventListener("pointerdown", event => {
+  if (event.button !== 0 || drag) return;
+  error();
+  const start = point(event);
+  drag = { id: event.pointerId, start, end: start };
+  editor.setPointerCapture(event.pointerId);
+  update();
+});
+editor.addEventListener("pointermove", event => {
+  if (drag?.id !== event.pointerId) return;
+  drag.end = point(event);
+  render(context, rectangle(drag.start, drag.end));
+});
+editor.addEventListener("pointerup", event => {
+  if (drag?.id !== event.pointerId) return;
+  const end = point(event);
+  const block = rectangle(drag.start, end);
+  const rect = editor.getBoundingClientRect();
+  const useful = block.w * rect.width / source.width >= 4 && block.h * rect.height / source.height >= 4;
+  drag = null;
+  if (useful) {
+    blocks.push(block);
+    changed();
+  } else {
+    update();
+  }
+});
+function cancelDraw(event) {
+  if (drag?.id !== event.pointerId) return;
+  drag = null;
+  update();
+}
+editor.addEventListener("pointercancel", cancelDraw);
+editor.addEventListener("lostpointercapture", cancelDraw);
+
+function addBlock() {
+  const w = Math.max(1, Math.round(source.width / 3));
+  const h = Math.max(1, Math.round(source.height / 10));
+  blocks.push({ x: Math.floor((source.width - w) / 2), y: Math.floor((source.height - h) / 2), w, h });
+  element("keyboardTip").hidden = false;
+  changed();
+  editor.focus({ preventScroll: true });
+}
+element("add").onclick = addBlock;
+editor.addEventListener("keydown", event => {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    addBlock();
+    return;
+  }
+  const directions = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+  const direction = directions[event.key];
+  const block = blocks.at(-1);
+  if (!direction || !block) return;
+  event.preventDefault();
+  const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+  const distance = Math.max(1, Math.round(source.width / 100));
+  const [dx, dy] = direction.map(value => value * distance);
+  if (event.shiftKey) {
+    block.w = clamp(block.w + dx, 1, source.width - block.x);
+    block.h = clamp(block.h + dy, 1, source.height - block.y);
+  } else {
+    block.x = clamp(block.x + dx, 0, source.width - block.w);
+    block.y = clamp(block.y + dy, 0, source.height - block.h);
+  }
+  changed();
+});
+element("undo").onclick = () => { blocks.pop(); changed(); };
+element("clear").onclick = () => { blocks = []; changed(); };
+element("sample").onclick = () => { importRequest++; load(sampleImage, "Fictional booking", true); };
+element("choose").onclick = () => element("file").click();
+element("file").onchange = async event => {
+  const file = event.target.files[0];
+  event.target.value = "";
+  if (!file) return;
+  const request = ++importRequest;
+  error();
+  if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 24 * 1024 * 1024) {
+    error("Choose a PNG, JPEG or WebP under 24 MB.");
+    return;
+  }
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    if (request !== importRequest || previewUrl) return;
+    if (!image.naturalWidth || !image.naturalHeight || image.naturalWidth * image.naturalHeight > maxPixels
+      || Math.max(image.naturalWidth, image.naturalHeight) > 4096) {
+      error("Choose an image up to 16 megapixels and 4,096 pixels on its longest side.");
+      return;
+    }
+    const pixels = document.createElement("canvas");
+    pixels.width = image.naturalWidth;
+    pixels.height = image.naturalHeight;
+    pixels.getContext("2d").drawImage(image, 0, 0);
+    load(pixels, file.name, false);
+  } catch {
+    if (request === importRequest) error("This image could not be opened. Try a different file.");
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+};
+
+// Carry only the PNG chunks required to decode the rendered pixels.
+async function pixelPng(blob) {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  const signature = [137, 80, 78, 71, 13, 10, 26, 10];
+  if (!signature.every((byte, index) => bytes[index] === byte)) throw new Error("Invalid PNG signature");
+  const view = new DataView(bytes.buffer);
+  const parts = [bytes.subarray(0, 8)];
+  const keep = new Set(["IHDR", "PLTE", "tRNS", "IDAT", "IEND"]);
+  let hasPixels = false;
+  for (let offset = 8; offset + 12 <= bytes.length;) {
+    const end = offset + 12 + view.getUint32(offset);
+    if (end > bytes.length) break;
+    const type = String.fromCharCode(...bytes.subarray(offset + 4, offset + 8));
+    if (keep.has(type)) parts.push(bytes.subarray(offset, end));
+    if (type === "IDAT") hasPixels = true;
+    if (type === "IEND" && hasPixels) return new Blob(parts, { type: "image/png" });
+    offset = end;
+  }
+  throw new Error("Incomplete PNG");
+}
+
+function showPreview(enabled) {
+  editor.hidden = element("editing").hidden = element("makePreview").hidden = enabled;
+  element("previewImage").hidden = element("review").hidden = element("backRow").hidden = element("save").hidden = !enabled;
+  element("heading").textContent = enabled ? "Check your export" : "Cover private details";
+  element("intro").textContent = enabled
+    ? "This is the exact image you’ll save. Make sure every private detail is covered."
+    : "Drag over anything you want to hide. Leave a little room around the edges.";
+  element(enabled ? "editStep" : "previewStep").removeAttribute("aria-current");
+  element(enabled ? "previewStep" : "editStep").setAttribute("aria-current", "step");
+  element("heading").focus();
+}
+
+element("makePreview").onclick = async () => {
+  if (!blocks.length || processing || drag) return;
+  error();
+  processing = true;
+  update();
+  const requested = revision;
+  const output = document.createElement("canvas");
+  output.width = source.width;
+  output.height = source.height;
+  try {
+    render(output.getContext("2d"));
+    const encoded = await new Promise((resolve, reject) =>
+      output.toBlob(blob => blob ? resolve(blob) : reject(new Error("Encoding failed")), "image/png"));
+    const png = await pixelPng(encoded);
+    if (requested !== revision || drag) return;
+    importRequest++;
+    previewUrl = URL.createObjectURL(png);
+    element("previewImage").src = previewUrl;
+    element("save").href = previewUrl;
+    showPreview(true);
+  } catch {
+    error("Couldn’t create the preview. Try a smaller image.");
+  } finally {
+    output.width = output.height = 0;
+    processing = false;
+    update();
+  }
+};
+element("back").onclick = () => {
+  element("previewImage").removeAttribute("src");
+  element("save").removeAttribute("href");
+  URL.revokeObjectURL(previewUrl);
+  previewUrl = "";
+  error();
+  showPreview(false);
+};
+</script>
+</body>
+</html>
